@@ -36,15 +36,15 @@ export function PromptComposer({
   }
 
   return (
-    <div className="border-t border-slate-200 bg-gradient-to-t from-white via-white to-white/75 px-4 pb-4 pt-3 max-sm:px-3">
+    <div className="shrink-0 border-t border-[#DADADB] bg-gradient-to-t from-[#F4F4F5] via-[#F4F4F5]/95 to-[#F4F4F5]/75 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-md max-sm:px-3">
       <form className="mx-auto max-w-4xl" onSubmit={handleSubmit}>
-        <div className="mb-2 inline-flex rounded-full bg-slate-100 p-1 shadow-inner shadow-slate-200/60">
+        <div className="mb-2.5 inline-flex rounded-full border border-[#DADADB] bg-[#DADADB]/65 p-1">
           <button
             aria-pressed={mode === "text-to-image"}
-            className={`min-h-9 rounded-full px-3 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+            className={`min-h-9 rounded-full px-3.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#47C86D] ${
               mode === "text-to-image"
-                ? "bg-white text-slate-950 shadow-sm"
-                : "text-slate-600 hover:text-slate-950"
+                ? "bg-[#080808] text-[#F5F5F5] shadow-xs"
+                : "text-[#080808]/72 hover:bg-white/60 hover:text-[#080808] active:bg-white/80"
             }`}
             onClick={() => onModeChange("text-to-image")}
             type="button"
@@ -53,10 +53,10 @@ export function PromptComposer({
           </button>
           <button
             aria-pressed={mode === "image-edit"}
-            className={`min-h-9 rounded-full px-3 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+            className={`min-h-9 rounded-full px-3.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#47C86D] ${
               mode === "image-edit"
-                ? "bg-white text-slate-950 shadow-sm"
-                : "text-slate-600 hover:text-slate-950"
+                ? "bg-[#080808] text-[#F5F5F5] shadow-xs"
+                : "text-[#080808]/72 hover:bg-white/60 hover:text-[#080808] active:bg-white/80"
             }`}
             onClick={() => onModeChange("image-edit")}
             type="button"
@@ -65,10 +65,10 @@ export function PromptComposer({
           </button>
         </div>
 
-        <div className="rounded-[20px] border border-slate-200 bg-white p-3 shadow-lg shadow-slate-200/70 transition focus-within:border-indigo-300 focus-within:shadow-indigo-100/70">
+        <div className="rounded-[22px] border border-[#DADADB] bg-white/95 p-3 shadow-[0_12px_32px_rgba(8,8,8,0.06)] transition focus-within:border-[#080808] focus-within:shadow-[0_14px_36px_rgba(8,8,8,0.09),0_0_0_3px_rgba(71,200,109,0.22)] max-sm:rounded-[18px] max-sm:p-2.5">
           {mode === "image-edit" ? (
-            <div className="mb-3 flex min-w-0 flex-wrap items-center gap-3">
-              <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-within:outline focus-within:outline-2 focus-within:outline-indigo-600">
+            <div className="mb-3 flex min-w-0 flex-wrap items-center gap-2.5">
+              <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-[#DADADB] bg-[#F4F4F5] px-3 text-sm font-semibold text-[#080808] transition hover:border-[#080808]/40 hover:bg-[#DADADB]/55 active:bg-[#DADADB]/80 focus-within:ring-2 focus-within:ring-[#47C86D]">
                 <UploadIcon className="h-4 w-4" />
                 <span>上传参考图</span>
                 <input
@@ -81,14 +81,12 @@ export function PromptComposer({
                 />
               </label>
               {referenceImage ? (
-                <span
-                  className="flex min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-lg bg-slate-50 px-2 py-1 text-sm text-slate-600"
-                >
+                <span className="flex min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-xl border border-[#DADADB] bg-[#F4F4F5] px-2.5 py-1 text-sm text-[#080808]">
                   {referencePreviewUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       alt="参考图预览"
-                      className="h-9 w-9 rounded-md object-cover"
+                      className="h-9 w-9 shrink-0 rounded-md bg-[#E8E8E9] object-cover"
                       src={referencePreviewUrl}
                     />
                   ) : null}
@@ -97,7 +95,7 @@ export function PromptComposer({
                   </span>
                 </span>
               ) : (
-                <span className="text-sm text-slate-500">图生图参考图只用于本次请求。</span>
+                <span className="text-sm text-[#525256]">图生图参考图只用于本次请求。</span>
               )}
             </div>
           ) : null}
@@ -108,7 +106,7 @@ export function PromptComposer({
             </label>
             <textarea
               aria-label="Prompt"
-              className="max-h-48 min-h-24 min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-base leading-7 text-slate-950 outline-none placeholder:text-slate-400"
+              className="max-h-48 min-h-24 min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-base leading-7 text-[#080808] outline-none placeholder:text-[#6E6E73] max-sm:min-h-20 max-sm:px-1.5 max-sm:py-1.5"
               id="workbench-prompt"
               maxLength={4000}
               onChange={(event) => onPromptChange(event.target.value)}
@@ -117,7 +115,7 @@ export function PromptComposer({
             />
             <button
               aria-label="生成图片"
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-indigo-600 text-sm font-bold text-white shadow-md shadow-indigo-200 transition hover:bg-indigo-700 active:bg-indigo-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[#080808]/14 bg-[#47C86D] text-sm font-bold text-[#080808] shadow-[0_6px_18px_rgba(71,200,109,0.3)] transition hover:bg-[#54D379] hover:shadow-[0_8px_22px_rgba(71,200,109,0.4)] active:scale-[0.97] active:bg-[#39B35D] disabled:cursor-not-allowed disabled:border-[#DADADB] disabled:bg-[#DADADB] disabled:text-[#080808]/40 disabled:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#080808] focus-visible:ring-offset-2 focus-visible:ring-offset-white"
               disabled={generating || prompt.trim().length === 0}
               type="submit"
             >

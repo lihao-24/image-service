@@ -1010,6 +1010,36 @@ describe("ImageWorkbench chat canvas", () => {
     expect(screen.queryByText(/SUB2API_API_KEY/)).toBeNull();
     expect(screen.queryByText(/sk-secret/)).toBeNull();
   });
+
+  it("应用黑 #080808、透白 #DADADB、亮绿 #47C86D 配色，生成按钮黑字亮绿且预览背景中性", async () => {
+    const deferred = createDeferred<Response>();
+    mockFetchByRoute({ generationResponse: deferred.promise });
+
+    renderWorkbench();
+
+    const sidebar = await screen.findByRole("complementary", { name: "工作台侧边栏" });
+    expect(sidebar.className).toContain("bg-[#080808]");
+    expect(sidebar.className).toContain("text-[#DADADB]");
+
+    const generateButton = screen.getByRole("button", { name: "生成图片" });
+    expect(generateButton.className).toContain("bg-[#47C86D]");
+    expect(generateButton.className).toContain("text-[#080808]");
+
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "极简静物摄影，柔和漫反射光" }
+    });
+    fireEvent.click(generateButton);
+
+    const loadingFrame = screen.getByLabelText("图片生成占位状态");
+    expect(loadingFrame.className).toContain("bg-[#E8E8E9]");
+    expect(loadingFrame.className).toContain("border-[#DADADB]");
+
+    deferred.resolve(successGenerationResponse());
+    await screen.findByRole("img", { name: "AI 生成图片" });
+    const previewButton = screen.getByRole("button", { name: "预览生成图片" });
+    expect(previewButton.className).toContain("bg-[#E8E8E9]");
+    expect(previewButton.className).toContain("border-[#DADADB]");
+  });
 });
 
 type MockFetchOptions = {

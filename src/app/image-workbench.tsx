@@ -487,10 +487,10 @@ export default function ImageWorkbench({ config, userLabel }: ImageWorkbenchProp
   }
 
   return (
-    <main className="flex h-dvh w-screen overflow-hidden bg-slate-50 text-slate-950">
+    <main className="flex h-dvh w-screen overflow-hidden bg-[#F4F4F5] text-[#080808]">
       {!isMobileViewport && sidebarOpen ? (
         <ChatSidebar
-          className="hidden h-full w-[280px] shrink-0 flex-col overflow-hidden bg-slate-950 px-4 py-4 text-slate-100 shadow-2xl md:flex"
+          className="hidden h-full w-[280px] shrink-0 flex-col overflow-hidden border-r border-[#DADADB]/15 bg-[#080808] px-4 py-4 text-[#DADADB] shadow-[8px_0_32px_rgba(8,8,8,0.18)] md:flex"
           categories={library?.categories ?? []}
           config={config}
           mineTemplates={library?.templates.mine ?? []}
@@ -508,12 +508,12 @@ export default function ImageWorkbench({ config, userLabel }: ImageWorkbenchProp
         <div className="fixed inset-0 z-40 md:hidden">
           <button
             aria-label="关闭侧边栏遮罩"
-            className="absolute inset-0 bg-slate-950/45 backdrop-blur-[2px]"
+            className="absolute inset-0 bg-[#080808]/65 backdrop-blur-[2px]"
             onClick={() => setMobileDrawerOpen(false)}
             type="button"
           />
           <ChatSidebar
-            className="relative z-10 flex h-full w-[min(84vw,320px)] flex-col overflow-hidden bg-slate-950 px-4 py-4 text-slate-100 shadow-2xl"
+            className="relative z-10 flex h-full w-[min(84vw,320px)] flex-col overflow-hidden border-r border-[#DADADB]/16 bg-[#080808] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 text-[#DADADB] shadow-[16px_0_48px_rgba(8,8,8,0.45)]"
             categories={library?.categories ?? []}
             config={config}
             mineTemplates={library?.templates.mine ?? []}
@@ -532,8 +532,8 @@ export default function ImageWorkbench({ config, userLabel }: ImageWorkbenchProp
         </div>
       ) : null}
 
-      <section className="flex min-w-0 flex-1 flex-col bg-white">
-        <header className="flex min-h-14 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur">
+      <section className="flex min-w-0 flex-1 flex-col bg-[#F4F4F5]">
+        <header className="flex min-h-14 shrink-0 items-center justify-between border-b border-[#DADADB] bg-[#F4F4F5]/90 px-4 backdrop-blur-md max-sm:px-3">
           <div className="flex items-center gap-3">
             <button
               aria-label={
@@ -545,7 +545,7 @@ export default function ImageWorkbench({ config, userLabel }: ImageWorkbenchProp
                     ? "隐藏侧边栏"
                     : "显示侧边栏"
               }
-              className="grid h-10 w-10 place-items-center rounded-lg text-slate-700 transition hover:bg-slate-100 active:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+              className="grid h-10 w-10 place-items-center rounded-xl border border-transparent text-[#080808] transition hover:border-[#DADADB] hover:bg-[#DADADB]/55 active:bg-[#DADADB]/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#47C86D]"
               onClick={() => {
                 if (isMobileViewport) {
                   setMobileDrawerOpen((current) => !current);
@@ -557,18 +557,21 @@ export default function ImageWorkbench({ config, userLabel }: ImageWorkbenchProp
             >
               <PanelIcon />
             </button>
-            <span className="text-sm font-bold text-slate-950">chat</span>
+            <span className="inline-flex items-center gap-2 text-sm font-bold tracking-tight text-[#080808]">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#47C86D]" />
+              chat
+            </span>
           </div>
           <button
             aria-label="更多"
-            className="grid h-10 w-10 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 active:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+            className="grid h-10 w-10 place-items-center rounded-xl border border-transparent text-[#525256] transition hover:border-[#DADADB] hover:bg-[#DADADB]/55 hover:text-[#080808] active:bg-[#DADADB]/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#47C86D]"
             type="button"
           >
             <MoreIcon />
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto bg-white">
+        <div className="template-scrollbar min-h-0 flex-1 overflow-y-auto bg-[#F4F4F5]">
           <MessageList
             messages={messages}
             providerLabels={providerLabels}
@@ -588,9 +591,11 @@ export default function ImageWorkbench({ config, userLabel }: ImageWorkbenchProp
         </div>
 
         {editNotice ? (
-          <p className="mx-auto mb-2 w-full max-w-4xl px-4 text-sm font-semibold text-amber-700">
-            {editNotice}
-          </p>
+          <div className="mx-auto mb-2 w-full max-w-4xl px-4 max-sm:px-3">
+            <p className="m-0 rounded-xl border border-[#DADADB] bg-[#FFFFFF]/90 px-3.5 py-2 text-sm font-semibold text-[#8A4B00] shadow-xs">
+              {editNotice}
+            </p>
+          </div>
         ) : null}
 
         <PromptComposer
