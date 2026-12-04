@@ -1,0 +1,19 @@
+name: focal-relay
+services:
+  relay:
+    container_name: focal-hao-img
+    image: magpie:local
+    pull_policy: never
+    network_mode: container:cc-egress
+    user: '1000:1000'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 384m
+    restart: unless-stopped
+    entrypoint: [/usr/bin/python3, -I, -B, /relay.py, /socket/relay.sock]
+    volumes:
+      - ./relay.py:/relay.py:ro
+      - ./socket:/socket:rw
+      - /opt/gpt-stack/resolv.conf:/etc/resolv.conf:ro

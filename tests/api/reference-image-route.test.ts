@@ -109,6 +109,22 @@ describe("POST /api/images/edits", () => {
     mockOpenDatabase.mockReturnValue(currentDb);
   });
 
+  it.each(["remote-qiniu", "remote-inline"])("%s 仅交付该次结果，跳过本机上传", async (delivery) => {
+    mockUser();
+    const cloudImage = { url: "https://cdn.example/view", download_url: "https://cdn.example/save", output_format: "png" };
+    const call = vi.fn().mockResolvedValue(delivery === "remote-qiniu"
+      ? { delivery, cloudImage, outputFormat: "png" }
+      : { delivery, b64Json: "inline", outputFormat: "png" });
+    mockCreateAdapter.mockReturnValue({ editImage: call });
+    const response = await POST(createMultipartRequest());
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Focal-Delivery")).toBe(delivery);
+    expect((await response.json()).image).toEqual(delivery === "remote-qiniu"
+      ? cloudImage : { b64_json: "inline", output_format: "png" });
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(uploadTemporaryImage).not.toHaveBeenCalled();
+  });
+
   it("CDN 上传成功只返回 URL，仍正常统计成功用量", async () => {
     mockUser();
     mockCreateAdapter.mockReturnValue({ editImage: vi.fn().mockResolvedValue({

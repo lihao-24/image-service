@@ -3,6 +3,9 @@ import type { PromptTemplateVariable } from "@/lib/prompt-templates";
 export type GenerationMode = "text-to-image" | "image-edit";
 export type RequestStatus = "idle" | "loading" | "success" | "error";
 export type TemplateSourceView = "builtin" | "mine" | "favorites" | "category";
+export type WorkbenchView = "stream" | "compare";
+export type CompareMode = "versions" | "source";
+export type WorkbenchTheme = "light" | "darkroom";
 
 export type GenerationParamsSnapshot = {
   provider: string;
@@ -14,6 +17,17 @@ export type TemporaryImage = {
   downloadSrc?: string;
   outputFormat: string;
   filename: string;
+  width?: number;
+  height?: number;
+  aspectLabel?: string;
+};
+
+export type ReferenceImageSnapshot = {
+  src: string;
+  fileName?: string;
+  width?: number;
+  height?: number;
+  aspectLabel?: string;
 };
 
 export type WorkbenchUserMessage = {
@@ -36,8 +50,15 @@ export type WorkbenchAssistantMessage = {
   mode: GenerationMode;
   params: GenerationParamsSnapshot;
   image?: TemporaryImage;
+  sourceReference?: ReferenceImageSnapshot;
   errorMessage?: string;
   createdAt: string;
+  startedAtMs?: number;
+  durationSec?: number;
+  versionNumber?: number;
+  versionLabel?: string;
+  title?: string;
+  sourceMessageId?: string;
 };
 
 export type WorkbenchMessage = WorkbenchUserMessage | WorkbenchAssistantMessage;
@@ -49,6 +70,7 @@ export type TemplateModalState =
       source: TemplateSourceView;
       title: string;
       categoryId?: string;
+      preselectId?: string;
     };
 
 export type TemplateCategory = {
