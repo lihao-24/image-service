@@ -6,10 +6,12 @@ provider、model、prompt 和可选参考图；尺寸、质量、输出格式、
 
 ## 浏览器图片交付
 
-provider adapter 统一产出内存 base64，CDN 上传由两个生图路由在其后执行，详见
+默认 provider adapter 产出内存 base64，CDN 上传由两个生图路由在其后执行，详见
 `../../README.md` 的“七牛 CDN 图片交付”。未配置七牛或上传失败/超时时，响应仍为
 `image.b64_json`、`image.output_format`；上传成功则返回 `image.url`、`image.download_url`、
 `image.output_format`，不包含 base64。两种模式保持原有 `meta` 和用量统计。
+
+启用 `HAO_IMG_RELAY_SOCKET` 后，`hao_img` 的文生图和参考图编辑交给荷兰 relay。Mac 为单个随机对象签发限时上传凭证并校验回执中的 key。响应头 `X-Focal-Delivery: remote-qiniu` 表示荷兰上传成功，`remote-inline` 表示直接交付本次生成的字节。隧道断开会返回错误，工作台不重试生成。
 
 ## Provider 配置
 

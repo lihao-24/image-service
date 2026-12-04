@@ -9,14 +9,15 @@
 
 ## 七牛临时图片
 
-- `src/lib/images/qiniu.ts` 在生图路由获得 provider 结果后上传；provider 抽象不变。
-- 固定使用 `lihao66` 华南私有桶及 `https://img.lihao66.top`，文件 key 为 `focal/{UTC 日期}/{uuid}.{ext}`。
+- 常规路径由生图路由调用 `src/lib/images/qiniu.ts` 上传 provider 返回的结果。
+- 固定使用 `lihao66` 华南私有桶及 `https://img.lihao66.top`，常规路径使用 `focal/{UTC 日期}/{uuid}.{ext}`。
 - 仅在服务端同时配置 `QINIU_ACCESS_KEY`、`QINIU_SECRET_KEY` 时启用，无界面开关、设置表或历史迁移。
 - 图片只在内存解码上传，不落本地磁盘。成功返回展示/附件下载签名 URL（48 小时），不再传 base64。
-- 上传失败或超过 10 秒回退 base64；不影响原成功用量，不记录图片或原始 SDK 错误。
+- 常规路径上传失败或超过 10 秒回退 base64；不影响原成功用量，不记录图片或原始 SDK 错误。
 - 文件清理由已有的一天桶生命周期负责；不新增清理任务。生命周期和 CDN 缓存的过期时间独立。
 - URL 只保留在当前会话状态，不入库、不写应用日志或 localStorage；此功能不提供持久化图片历史。
-- 上传参考图仍只用于当前 provider 请求，不上传七牛。
+- 启用 `HAO_IMG_RELAY_SOCKET` 的 `hao_img` 由荷兰 relay 就地上传。Mac 签发 10 分钟、限 32 MiB 的单对象新增授权，校验 key 后返回预览和下载签名链接。荷兰上传超时（75 秒）或失败时原字节直接返回浏览器。
+- 上传原图只供本次 provider 请求和当前会话预览，提交时与结果绑定以供原图对比。图片不上传七牛，不写入配方或 SQLite。
 
 ## 存储目录
 
