@@ -144,7 +144,7 @@ export async function POST(request: NextRequest | Request) {
       );
     }
 
-    if (!isUsableImageB64Json(result.b64Json)) {
+    if (!result.cloudImage && !result.b64Json?.trim()) {
       const errorCode = "provider_response_invalid";
       if (logContext) {
         logImageRequestFailed(console, logContext, errorCode, elapsedMs(startedAt));
@@ -193,12 +193,12 @@ export async function POST(request: NextRequest | Request) {
       hasReferenceImage: false
     });
 
-    const cloudImage = await uploadTemporaryImage(result, {
+    const cloudImage = result.delivery ? result.cloudImage : await uploadTemporaryImage(result, {
       requestId,
       providerId: paramsResult.params.provider
     });
     const response = createTemporaryImageResponse(
-      result.b64Json,
+      result.b64Json ?? "",
       paramsResult.params,
       {
         generationCount,
@@ -207,7 +207,9 @@ export async function POST(request: NextRequest | Request) {
       },
       { outputFormat: result.outputFormat ?? "auto" }
     );
-    return NextResponse.json({ ...response, image: cloudImage ?? response.image });
+    return NextResponse.json({ ...response, image: cloudImage ?? response.image }, {
+      headers: result.delivery ? { "X-Focal-Delivery": result.delivery } : undefined
+    });
   } finally {
     closeDatabase(db);
   }
@@ -250,8 +252,4 @@ function normalizeProviderErrorCode(error: unknown): string {
   }
 
   return "provider_request_failed";
-}
-
-function isUsableImageB64Json(value: string): boolean {
-  return value.trim().length > 0;
 }

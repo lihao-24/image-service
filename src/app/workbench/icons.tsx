@@ -8,7 +8,7 @@ function SvgIcon({ children, className }: IconProps & { children: ReactNode }) {
   return (
     <svg
       aria-hidden="true"
-      className={className ?? "h-5 w-5"}
+      className={className ?? "h-[18px] w-[18px]"}
       fill="none"
       stroke="currentColor"
       strokeLinecap="round"
@@ -17,6 +17,43 @@ function SvgIcon({ children, className }: IconProps & { children: ReactNode }) {
       viewBox="0 0 24 24"
     >
       {children}
+    </svg>
+  );
+}
+
+export function FocalMarkIcon({ className }: IconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className ?? "h-6 w-6"}
+      fill="none"
+      viewBox="0 0 24 24"
+    >
+      <path
+        d="M5 9V6.5C5 5.67 5.67 5 6.5 5H9"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="2"
+      />
+      <path
+        d="M15 5H17.5C18.33 5 19 5.67 19 6.5V9"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="2"
+      />
+      <path
+        d="M19 15V17.5C19 18.33 18.33 19 17.5 19H15"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="2"
+      />
+      <path
+        d="M9 19H6.5C5.67 19 5 18.33 5 17.5V15"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="2"
+      />
+      <circle cx="12" cy="12" fill="var(--accent)" r="3.2" />
     </svg>
   );
 }
@@ -87,6 +124,14 @@ export function CopyIcon(props: IconProps) {
   );
 }
 
+export function CheckIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M20 6 9 17l-5-5" />
+    </SvgIcon>
+  );
+}
+
 export function SaveIcon(props: IconProps) {
   return (
     <SvgIcon {...props}>
@@ -153,6 +198,52 @@ export function SparkIcon(props: IconProps) {
       <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z" />
       <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8Z" />
       <path d="M5 3l.8 2.2L8 6l-2.2.8L5 9l-.8-2.2L2 6l2.2-.8Z" />
+    </SvgIcon>
+  );
+}
+
+export function CompareIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <rect height="18" rx="2" width="18" x="3" y="3" />
+      <path d="M12 3v18" />
+      <path d="m9 15-3-3 3-3" />
+      <path d="m15 9 3 3-3 3" />
+    </SvgIcon>
+  );
+}
+
+export function SwapIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M8 3 4 7l4 4" />
+      <path d="M4 7h16" />
+      <path d="m16 21 4-4-4-4" />
+      <path d="M20 17H4" />
+    </SvgIcon>
+  );
+}
+
+export function SunIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2" />
+      <path d="M12 20v2" />
+      <path d="m4.93 4.93 1.41 1.41" />
+      <path d="m17.66 17.66 1.41 1.41" />
+      <path d="M2 12h2" />
+      <path d="M20 12h2" />
+      <path d="m6.34 17.66-1.41 1.41" />
+      <path d="m19.07 4.93-1.41 1.41" />
+    </SvgIcon>
+  );
+}
+
+export function MoonIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
     </SvgIcon>
   );
 }

@@ -24,6 +24,11 @@ const PROVIDER_ERROR_CODES = new Set([
   "provider_auth_failed"
 ]);
 
+export type PromptDiffToken = {
+  text: string;
+  kind: "same" | "del" | "add";
+};
+
 export function createId(prefix: string) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -59,6 +64,77 @@ export function createDefaultRecipeTitle(prompt: string): string {
   }
 
   return normalized.slice(0, 20);
+}
+
+export function deriveTurnTitle(prompt: string): string {
+  const normalized = prompt.replace(/\s+/g, " ").trim();
+  if (!normalized) {
+    return "未命名作品";
+  }
+  return normalized.length > 18 ? `${normalized.slice(0, 18)}…` : normalized;
+}
+
+export function formatTimeShort(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    return "";
+  }
+  return `${String(parsed.getHours()).padStart(2, "0")}:${String(parsed.getMinutes()).padStart(2, "0")}`;
+}
+
+export function computeAspectLabel(width?: number, height?: number): string {
+  if (!width || !height) {
+    return "";
+  }
+
+  const ratio = width / height;
+  const presets: Array<{ label: string; value: number }> = [
+    { label: "1:1", value: 1 },
+    { label: "3:4", value: 3 / 4 },
+    { label: "4:3", value: 4 / 3 },
+    { label: "2:3", value: 2 / 3 },
+    { label: "3:2", value: 3 / 2 },
+    { label: "16:9", value: 16 / 9 },
+    { label: "9:16", value: 9 / 16 },
+    { label: "16:10", value: 16 / 10 },
+    { label: "10:16", value: 10 / 16 }
+  ];
+
+  const matched = presets.find((preset) => Math.abs(preset.value - ratio) <= 0.04);
+  if (matched) {
+    return matched.label;
+  }
+
+  const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+  const divisor = gcd(Math.round(width), Math.round(height)) || 1;
+  const rw = Math.round(width / divisor);
+  const rh = Math.round(height / divisor);
+  if (rw <= 24 && rh <= 24) {
+    return `${rw}:${rh}`;
+  }
+  return `${width}×${height}`;
+}
+
+export function computeClauseDiff(
+  promptA: string,
+  promptB: string
+): { tokensA: PromptDiffToken[]; tokensB: PromptDiffToken[] } {
+  const splitRe = /([，。；、！？,\n])/;
+  const partsA = promptA.split(splitRe).filter(Boolean);
+  const partsB = promptB.split(splitRe).filter(Boolean);
+  const setA = new Set(partsA.filter((part) => !splitRe.test(part)));
+  const setB = new Set(partsB.filter((part) => !splitRe.test(part)));
+
+  const tokensA: PromptDiffToken[] = partsA.map((text) => ({
+    text,
+    kind: !splitRe.test(text) && !setB.has(text) ? "del" : "same"
+  }));
+  const tokensB: PromptDiffToken[] = partsB.map((text) => ({
+    text,
+    kind: !splitRe.test(text) && !setA.has(text) ? "add" : "same"
+  }));
+
+  return { tokensA, tokensB };
 }
 
 export function parseAspectRatio(size: string): string {

@@ -3,7 +3,10 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import ImageWorkbench from "@/app/image-workbench";
+import { CompareView } from "@/app/workbench/compare-view";
 import { formatUsage, usagePercent } from "@/app/workbench/helpers";
+import { MessageList } from "@/app/workbench/message-list";
+import type { WorkbenchAssistantMessage } from "@/app/workbench/types";
 import type { PublicImageConfig } from "@/lib/config";
 
 const publicConfig: PublicImageConfig = {
@@ -274,68 +277,71 @@ describe("ImageWorkbench chat canvas", () => {
     expect(showSidebarButton.textContent?.trim()).toBe("");
   });
 
-  it("顶部、生成和 AI 图片动作使用 icon-only 按钮但保留 aria-label", async () => {
+  it("顶栏导航与结果操作栏提供常驻清晰文字标签并保留语义化 aria-label", async () => {
     mockFetchByRoute();
 
     renderWorkbench();
 
     await screen.findByRole("complementary", { name: "工作台侧边栏" });
     expect(screen.getByRole("button", { name: "隐藏侧边栏" }).textContent?.trim()).toBe("");
-    expect(screen.getByRole("button", { name: "更多" }).textContent?.trim()).toBe("");
+    expect(screen.getByRole("tab", { name: "创作流" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /结果对比/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "切换中性暗房模式" })).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Prompt"), {
       target: { value: "一张安静的书桌" }
     });
     const generateButton = screen.getByRole("button", { name: "生成图片" });
-    expect(generateButton.textContent?.trim()).toBe("");
+    expect(generateButton.textContent).toContain("生成图片");
     fireEvent.click(generateButton);
 
     await screen.findByRole("img", { name: "AI 生成图片" });
-    for (const label of ["下载", "重新生成", "保存配置"]) {
-      const action =
-        label === "下载"
-          ? screen.getByRole("link", { name: label })
-          : screen.getByRole("button", { name: label });
-      expect(action.textContent?.trim()).toBe("");
-    }
+    expect(screen.getByRole("link", { name: "下载" }).textContent).toContain("下载原图");
+    expect(screen.getByRole("button", { name: "基于此微调" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /加入对比/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "重新生成" }).textContent).toContain("重新生成");
+    expect(screen.getByRole("button", { name: "保存配置" }).textContent).toContain("存为模板");
+
     const copyActions = screen.getAllByRole("button", { name: "复制 Prompt" });
     expect(copyActions.length).toBeGreaterThanOrEqual(2);
-    copyActions.forEach((action) => {
-      expect(action.textContent?.trim()).toBe("");
-    });
+    fireEvent.click(copyActions[0]);
+    expect(await screen.findByText("已复制提示词")).toBeTruthy();
   });
 
-  it("侧边栏只展示供应商和模型选择，不展示旧参数控件", async () => {
+  it("顶栏常驻展示供应商和模型选择且不展示旧参数控件，收起侧栏后依然可见", async () => {
     mockFetchByRoute();
 
     renderWorkbench();
-    const sidebar = await screen.findByRole("complementary", { name: "工作台侧边栏" });
+    await screen.findByRole("complementary", { name: "工作台侧边栏" });
 
-    expect(within(sidebar).getByLabelText("供应商")).toBeTruthy();
-    expect(within(sidebar).getByLabelText("模型")).toBeTruthy();
-    expect(within(sidebar).queryByLabelText("画面比例")).toBeNull();
-    expect(within(sidebar).queryByLabelText("分辨率")).toBeNull();
-    expect(within(sidebar).queryByLabelText("画质")).toBeNull();
-    expect(within(sidebar).queryByLabelText("输出格式")).toBeNull();
-    expect(within(sidebar).queryByLabelText("背景")).toBeNull();
-    expect(within(sidebar).queryByLabelText("安全审核")).toBeNull();
+    expect(screen.getByLabelText("供应商")).toBeTruthy();
+    expect(screen.getByLabelText("模型")).toBeTruthy();
+    expect(screen.queryByLabelText("画面比例")).toBeNull();
+    expect(screen.queryByLabelText("分辨率")).toBeNull();
+    expect(screen.queryByLabelText("画质")).toBeNull();
+    expect(screen.queryByLabelText("输出格式")).toBeNull();
+    expect(screen.queryByLabelText("背景")).toBeNull();
+    expect(screen.queryByLabelText("安全审核")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "隐藏侧边栏" }));
+    expect(screen.queryByRole("complementary", { name: "工作台侧边栏" })).toBeNull();
+    expect(screen.getByLabelText("供应商")).toBeTruthy();
+    expect(screen.getByLabelText("模型")).toBeTruthy();
   });
 
-  it("侧边栏 provider/model 下拉选中值在窄侧栏内可截断", async () => {
+  it("顶栏 provider/model 下拉选中值支持窄屏截断", async () => {
     mockFetchByRoute();
 
     renderWorkbench();
-    const sidebar = await screen.findByRole("complementary", { name: "工作台侧边栏" });
-    const providerSelect = within(sidebar).getByLabelText("供应商");
-    const modelSelect = within(sidebar).getByLabelText("模型");
+    await screen.findByRole("complementary", { name: "工作台侧边栏" });
+    const providerSelect = screen.getByLabelText("供应商");
+    const modelSelect = screen.getByLabelText("模型");
 
     expect(providerSelect.className).toContain("min-w-0");
     expect(providerSelect.className).toContain("w-full");
-    expect(providerSelect.className).toContain("max-w-full");
     expect(providerSelect.className).toContain("truncate");
     expect(modelSelect.className).toContain("min-w-0");
     expect(modelSelect.className).toContain("w-full");
-    expect(modelSelect.className).toContain("max-w-full");
     expect(modelSelect.className).toContain("truncate");
   });
 
@@ -635,7 +641,7 @@ describe("ImageWorkbench chat canvas", () => {
 
     renderWorkbenchWithConfig(modeFallbackConfig);
     const sidebar = await screen.findByRole("complementary", { name: "工作台侧边栏" });
-    expect((within(sidebar).getByLabelText("模型") as HTMLSelectElement).value).toBe(
+    expect((screen.getByLabelText("模型") as HTMLSelectElement).value).toBe(
       "text-only-model"
     );
 
@@ -1027,6 +1033,474 @@ describe("ImageWorkbench chat canvas", () => {
     expect(screen.queryByText(/SUB2API_API_KEY/)).toBeNull();
     expect(screen.queryByText(/sk-secret/)).toBeNull();
   });
+
+  it("应用暖白画廊语义色阶并支持暗房切换，主按钮为高对比度翡翠绿且作品底托中性", async () => {
+    const deferred = createDeferred<Response>();
+    mockFetchByRoute({ generationResponse: deferred.promise });
+
+    renderWorkbench();
+
+    const sidebar = await screen.findByRole("complementary", { name: "工作台侧边栏" });
+    expect(sidebar.className).toContain("bg-[var(--bg-sidebar)]");
+    expect(sidebar.className).toContain("text-[var(--text-primary)]");
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+
+    fireEvent.click(screen.getByRole("button", { name: "切换中性暗房模式" }));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("darkroom");
+    fireEvent.click(screen.getByRole("button", { name: "切换暖白画廊模式" }));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+
+    const generateButton = screen.getByRole("button", { name: "生成图片" });
+    expect(generateButton.className).toContain("bg-[var(--accent)]");
+    expect(generateButton.className).toContain("text-white");
+
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "极简静物摄影，柔和漫反射光" }
+    });
+    fireEvent.click(generateButton);
+
+    const loadingFrame = screen.getByLabelText("图片生成占位状态");
+    expect(loadingFrame.className).toContain("bg-[var(--bg-mat)]");
+    expect(loadingFrame.className).toContain("border-[var(--border-subtle)]");
+
+    deferred.resolve(successGenerationResponse());
+    await screen.findByRole("img", { name: "AI 生成图片" });
+    const previewButton = screen.getByRole("button", { name: "预览生成图片" });
+    expect(previewButton.className).toContain("bg-[var(--bg-mat)]");
+    expect(previewButton.className).toContain("border-[var(--border-subtle)]");
+  });
+
+  it("支持作品基于此微调并自动配对进入结果对比工作台（滑块、并排、交换与分句差异）", async () => {
+    mockFetchByRoute();
+
+    renderWorkbench();
+
+    // 生成第一版
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "透明玻璃冷萃咖啡杯，冷白棚拍背景，冰块清晰" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成图片" }));
+    await screen.findByRole("img", { name: "AI 生成图片" });
+
+    // 基于此微调并追加快捷风格词
+    fireEvent.click(screen.getByRole("button", { name: "基于此微调" }));
+    expect((screen.getByLabelText("Prompt") as HTMLTextAreaElement).value).toBe(
+      "透明玻璃冷萃咖啡杯，冷白棚拍背景，冰块清晰"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "+ 午后暖金光" }));
+    expect((screen.getByLabelText("Prompt") as HTMLTextAreaElement).value).toContain(
+      "午后暖金逆光与自然窗影"
+    );
+
+    // 快捷键提交第二版
+    fireEvent.keyDown(screen.getByLabelText("Prompt"), { key: "Enter", metaKey: true });
+    await waitFor(() => {
+      expect(screen.getAllByRole("img", { name: "AI 生成图片" }).length).toBe(2);
+    });
+
+    // 自动配对进入对比，打开结果对比工作台
+    fireEvent.click(screen.getByRole("tab", { name: /结果对比/ }));
+    const compareRegion = await screen.findByRole("region", { name: "结果对比工作台" });
+    expect(within(compareRegion).getByLabelText("对比分割位置百分比")).toBeTruthy();
+    expect(within(compareRegion).getByText("午后暖金逆光与自然窗影")).toBeTruthy();
+
+    // 切换并排对比与交换 A/B
+    fireEvent.click(within(compareRegion).getByRole("tab", { name: "并排对比" }));
+    expect(within(compareRegion).getAllByRole("button", { name: "以此微调" }).length).toBe(2);
+
+    const selectA = within(compareRegion).getByLabelText("选择对比版本 A") as HTMLSelectElement;
+    const beforeA = selectA.value;
+    fireEvent.click(within(compareRegion).getByRole("button", { name: "交换对比版本 A 和 B" }));
+    expect(selectA.value).not.toBe(beforeA);
+
+    // 从对比页继续微调回到创作流
+    fireEvent.click(within(compareRegion).getByRole("button", { name: "基于 B 版继续微调提示词" }));
+    expect(screen.getByLabelText("Prompt")).toBeTruthy();
+  });
+
+  it("图生图支持一键移除已选参考图，生成中支持取消并恢复输入", async () => {
+    const deferred = createDeferred<Response>();
+    mockFetchByRoute({ generationResponse: deferred.promise });
+
+    renderWorkbench();
+
+    // 测试参考图移除
+    fireEvent.click(screen.getAllByRole("button", { name: "图生图" }).at(-1)!);
+    fireEvent.change(screen.getByLabelText("参考图文件"), {
+      target: {
+        files: [new File(["image"], "demo.png", { type: "image/png" })]
+      }
+    });
+    expect(screen.getByTitle("demo.png")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "移除参考图" }));
+    expect(screen.queryByTitle("demo.png")).toBeNull();
+
+    // 切回文生图并取消生成
+    fireEvent.click(screen.getByRole("button", { name: "文生图" }));
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "需要取消恢复的提示词" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成图片" }));
+    expect(screen.getByText("AI 正在生成图片...")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "取消并恢复输入" }));
+    expect(screen.queryByText("AI 正在生成图片...")).toBeNull();
+    expect((screen.getByLabelText("Prompt") as HTMLTextAreaElement).value).toBe(
+      "需要取消恢复的提示词"
+    );
+  });
+
+  it("正式工作台不包含演示样图入口或伪造百分比进度阶段", async () => {
+    const deferred = createDeferred<Response>();
+    mockFetchByRoute({ generationResponse: deferred.promise });
+
+    renderWorkbench();
+    await screen.findByText("今天想生成什么？");
+
+    expect(screen.queryByRole("button", { name: /载入示例/ })).toBeNull();
+    expect(screen.queryByText(/本地验收示例/)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "暖白极简玻璃花瓶" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成图片" }));
+
+    const loadingFrame = screen.getByLabelText("图片生成占位状态");
+    expect(loadingFrame.textContent).toContain("已等待");
+    expect(loadingFrame.textContent).not.toContain("%");
+    expect(loadingFrame.textContent).not.toContain("解析构图与比例");
+
+    deferred.resolve(successGenerationResponse());
+    await screen.findByRole("img", { name: "AI 生成图片" });
+  });
+
+  it("单次图生图成功后可直接与该次上传原图对比（滑块、并排、交换与清晰标识）", async () => {
+    vi.mocked(URL.createObjectURL).mockReturnValueOnce("blob:cat-original");
+    mockFetchByRoute({
+      editResponse: Promise.resolve(
+        jsonResponse({
+          image: { url: "https://cdn.example.com/cat-edited.png", output_format: "png" },
+          meta: { daily_usage: { generation_count: 1, limit: null, limited: false } }
+        })
+      )
+    });
+
+    renderWorkbench();
+    fireEvent.click(screen.getAllByRole("button", { name: "图生图" }).at(-1)!);
+    fireEvent.change(screen.getByLabelText("参考图文件"), {
+      target: {
+        files: [new File(["cat"], "cat-original.png", { type: "image/png" })]
+      }
+    });
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "保留构图，改为午后暖金逆光" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成图片" }));
+
+    await screen.findByRole("img", { name: "AI 生成图片" });
+    fireEvent.click(screen.getByRole("button", { name: "对比原图" }));
+
+    const compareRegion = await screen.findByRole("region", { name: "结果对比工作台" });
+    expect(within(compareRegion).getByRole("tab", { name: /原图对比/ }).getAttribute("aria-selected")).toBe("true");
+    expect(within(compareRegion).getByLabelText("对比分割位置百分比")).toBeTruthy();
+
+    const originalImg = within(compareRegion).getByRole("img", { name: "上传原图 · cat-original.png" });
+    const resultImg = within(compareRegion).getByRole("img", { name: /生成结果 ·/ });
+    expect(originalImg.getAttribute("src")).toBe("blob:cat-original");
+    expect(resultImg.getAttribute("src")).toBe("https://cdn.example.com/cat-edited.png");
+
+    // 切换并排对比与交换位置，依然明确区分原图和生成结果
+    fireEvent.click(within(compareRegion).getByRole("tab", { name: "并排对比" }));
+    expect(within(compareRegion).getByText("上传原图")).toBeTruthy();
+    expect(within(compareRegion).getByText("生成结果")).toBeTruthy();
+    expect(within(compareRegion).getAllByRole("button", { name: "以此微调" }).length).toBe(1);
+
+    fireEvent.click(within(compareRegion).getByRole("button", { name: "交换原图与生成结果" }));
+    const sideImages = within(compareRegion).getAllByRole("img");
+    expect(sideImages[0].getAttribute("src")).toBe("https://cdn.example.com/cat-edited.png");
+    expect(sideImages[1].getAttribute("src")).toBe("blob:cat-original");
+
+    // 放大预览上传原图
+    fireEvent.click(within(compareRegion).getByRole("button", { name: /放大预览 上传原图/ }));
+    const dialog = screen.getByRole("dialog", { name: "图片预览" });
+    expect(within(dialog).getByRole("img", { name: "上传原图 预览" }).getAttribute("src")).toBe(
+      "blob:cat-original"
+    );
+  });
+
+  it("多次图生图各自绑定提交时原图，后续换图、移除或清空输入不误配且保留版本间对比与释放生命周期", async () => {
+    let urlIndex = 0;
+    vi.mocked(URL.createObjectURL).mockImplementation(() => `blob:upload-${++urlIndex}`);
+
+    const fetchMock = mockFetchByRoute({
+      editResponses: [
+        jsonResponse({
+          image: { url: "https://cdn.example.com/edit-result-1.png", output_format: "png" },
+          meta: { daily_usage: { generation_count: 1, limit: null, limited: false } }
+        }),
+        jsonResponse({
+          image: { url: "https://cdn.example.com/edit-result-2.png", output_format: "png" },
+          meta: { daily_usage: { generation_count: 2, limit: null, limited: false } }
+        })
+      ]
+    });
+
+    const { unmount } = renderWorkbench();
+    fireEvent.click(screen.getAllByRole("button", { name: "图生图" }).at(-1)!);
+
+    // 第一次图生图：first.png -> blob:upload-1
+    fireEvent.change(screen.getByLabelText("参考图文件"), {
+      target: { files: [new File(["first"], "first.png", { type: "image/png" })] }
+    });
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "第一版改造，冷白棚拍光" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成图片" }));
+    await screen.findByRole("img", { name: "AI 生成图片" });
+
+    // 上传临时草稿图并移除：只释放草稿 blob:upload-2，不释放已提交的 blob:upload-1
+    fireEvent.change(screen.getByLabelText("参考图文件"), {
+      target: { files: [new File(["draft"], "draft-unused.png", { type: "image/png" })] }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "移除参考图" }));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:upload-2");
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:upload-1");
+
+    // 第二次图生图：second.png -> blob:upload-3
+    fireEvent.change(screen.getByLabelText("参考图文件"), {
+      target: { files: [new File(["second"], "second.png", { type: "image/png" })] }
+    });
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "第二版改造，午后暖金逆光" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成图片" }));
+    await waitFor(() => {
+      expect(screen.getAllByRole("img", { name: "AI 生成图片" }).length).toBe(2);
+    });
+
+    // 后续在输入框换第三张未提交图 -> blob:upload-4，并清空输入框文字
+    fireEvent.change(screen.getByLabelText("参考图文件"), {
+      target: { files: [new File(["third"], "third-unsubmitted.png", { type: "image/png" })] }
+    });
+    fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "" } });
+
+    // 点击第一版卡片的「对比原图」，必须对应 first.png（blob:upload-1）和 result-1
+    const compareSourceButtons = screen.getAllByRole("button", { name: "对比原图" });
+    expect(compareSourceButtons.length).toBe(2);
+    fireEvent.click(compareSourceButtons[0]);
+
+    const compareRegion = await screen.findByRole("region", { name: "结果对比工作台" });
+    expect(
+      within(compareRegion)
+        .getByRole("img", { name: "上传原图 · first.png" })
+        .getAttribute("src")
+    ).toBe("blob:upload-1");
+    expect(
+      within(compareRegion)
+        .getByRole("img", { name: /生成结果 · 第一版改造/ })
+        .getAttribute("src")
+    ).toBe("https://cdn.example.com/edit-result-1.png");
+
+    // 在原图对比下拉中切到第二版，必须对应 second.png（blob:upload-3）和 result-2
+    const sourceSelect = within(compareRegion).getByLabelText("选择图生图结果") as HTMLSelectElement;
+    fireEvent.change(sourceSelect, { target: { value: sourceSelect.options[1].value } });
+    expect(
+      within(compareRegion)
+        .getByRole("img", { name: "上传原图 · second.png" })
+        .getAttribute("src")
+    ).toBe("blob:upload-3");
+    expect(
+      within(compareRegion)
+        .getByRole("img", { name: /生成结果 · 第二版改造/ })
+        .getAttribute("src")
+    ).toBe("https://cdn.example.com/edit-result-2.png");
+
+    // 切换到「版本对比」，保留 v1 与 v2 版本间对比与提示词差异
+    fireEvent.click(within(compareRegion).getByRole("tab", { name: "版本对比" }));
+    expect(within(compareRegion).getByLabelText("选择对比版本 A")).toBeTruthy();
+    expect(within(compareRegion).getByLabelText("选择对比版本 B")).toBeTruthy();
+    expect(within(compareRegion).getByText("午后暖金逆光")).toBeTruthy();
+
+    // 保存图生图配方时不包含原图或 blob URL
+    fireEvent.click(screen.getByRole("tab", { name: "创作流" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "保存配置" })[0]);
+    const saveModal = await screen.findByRole("dialog", { name: "保存配置" });
+    fireEvent.click(within(saveModal).getByRole("button", { name: "保存" }));
+    await screen.findByText("配置已保存。");
+    const recipeCall = fetchMock.mock.calls.find(([url]) => url === "/api/recipes");
+    const recipeBody = String(recipeCall?.[1]?.body);
+    expect(recipeBody).not.toContain("blob:");
+    expect(recipeBody).not.toContain("sourceReference");
+    expect(recipeBody).not.toContain("first.png");
+
+    // 卸载组件时释放所有已提交与输入框临时 blob URL
+    unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:upload-1");
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:upload-3");
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:upload-4");
+  });
+
+  it("旧图生图数据缺少原图或原图加载失败时降级提示且不误配", () => {
+    const legacyEditItem: WorkbenchAssistantMessage = {
+      id: "assistant_legacy",
+      role: "assistant",
+      status: "success",
+      prompt: "旧版图生图记录",
+      mode: "image-edit",
+      params: { provider: "toioto", model: "gpt-image-2" },
+      image: {
+        src: "https://cdn.example.com/legacy-result.png",
+        outputFormat: "png",
+        filename: "legacy.png"
+      },
+      createdAt: "2026-05-19T00:00:00.000Z",
+      versionNumber: 1,
+      versionLabel: "v1"
+    };
+
+    const secondItem: WorkbenchAssistantMessage = {
+      ...legacyEditItem,
+      id: "assistant_second",
+      prompt: "新版图生图记录",
+      sourceReference: {
+        src: "blob:valid-source",
+        fileName: "valid.png"
+      },
+      image: {
+        src: "https://cdn.example.com/second-result.png",
+        outputFormat: "png",
+        filename: "second.png"
+      },
+      versionNumber: 2,
+      versionLabel: "v2"
+    };
+
+    // 1. MessageList 中旧记录禁用原图对比按钮
+    const { unmount: unmountList } = render(
+      <MessageList
+        compareAId={null}
+        compareBId={null}
+        copiedKey={null}
+        messages={[legacyEditItem]}
+        onCancelGeneration={vi.fn()}
+        onCompareWithSource={vi.fn()}
+        onCopyPrompt={vi.fn()}
+        onEditAssistantMessage={vi.fn()}
+        onEditUserMessage={vi.fn()}
+        onOpenTemplateCategory={vi.fn()}
+        onPinCompare={vi.fn()}
+        onPreviewImage={vi.fn()}
+        onRegenerate={vi.fn()}
+        onRetryError={vi.fn()}
+        onSaveRecipe={vi.fn()}
+        onToggleCollapse={vi.fn()}
+        providerLabels={{ toioto: "Toioto" }}
+      />
+    );
+    const disabledBtn = screen.getByRole("button", { name: "无原图可对比" });
+    expect(disabledBtn).toHaveProperty("disabled", true);
+    unmountList();
+
+    // 2. CompareView 选中无原图旧记录时显示明确降级提示，并支持切到版本对比或有效原图
+    const onModeChange = vi.fn();
+    const onSelectSource = vi.fn();
+    const { rerender } = render(
+      <CompareView
+        compareAId={legacyEditItem.id}
+        compareBId={secondItem.id}
+        compareMode="source"
+        items={[legacyEditItem, secondItem]}
+        onBackToStream={vi.fn()}
+        onChangeCompareMode={onModeChange}
+        onEditMessage={vi.fn()}
+        onSelectA={vi.fn()}
+        onSelectB={vi.fn()}
+        onSelectSourceTarget={onSelectSource}
+        onSwap={vi.fn()}
+        providerLabels={{ toioto: "Toioto" }}
+        sourceCompareId={legacyEditItem.id}
+      />
+    );
+
+    expect(screen.getByText("该次图生图记录没有可用的上传原图")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "切换到版本对比" }));
+    expect(onModeChange).toHaveBeenCalledWith("versions");
+
+    // 3. 有效原图加载失败（onError）时同样优雅降级，不显示破图
+    rerender(
+      <CompareView
+        compareAId={legacyEditItem.id}
+        compareBId={secondItem.id}
+        compareMode="source"
+        items={[legacyEditItem, secondItem]}
+        onBackToStream={vi.fn()}
+        onChangeCompareMode={onModeChange}
+        onEditMessage={vi.fn()}
+        onSelectA={vi.fn()}
+        onSelectB={vi.fn()}
+        onSelectSourceTarget={onSelectSource}
+        onSwap={vi.fn()}
+        providerLabels={{ toioto: "Toioto" }}
+        sourceCompareId={secondItem.id}
+      />
+    );
+    const validSourceImg = screen.getByRole("img", { name: "上传原图 · valid.png" });
+    fireEvent.error(validSourceImg);
+    expect(screen.getByText("该次图生图记录没有可用的上传原图")).toBeTruthy();
+  });
+
+  it("图生图生成中取消可恢复参考图并在移除时释放本地 blob 引用，单条图生图点顶栏结果对比自动进入原图对比", async () => {
+    let urlIndex = 0;
+    vi.mocked(URL.createObjectURL).mockImplementation(() => `blob:cancel-test-${++urlIndex}`);
+    const deferred = createDeferred<Response>();
+    mockFetchByRoute({ editResponse: deferred.promise });
+
+    renderWorkbench();
+    fireEvent.click(screen.getAllByRole("button", { name: "图生图" }).at(-1)!);
+    fireEvent.change(screen.getByLabelText("参考图文件"), {
+      target: { files: [new File(["cancel"], "cancel-ref.png", { type: "image/png" })] }
+    });
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "取消测试图生图" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成图片" }));
+
+    expect(screen.getByText("AI 正在生成图片...")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "取消并恢复输入" }));
+
+    // 参考图和预览已恢复回输入框，点击移除后应释放 blob:cancel-test-1
+    expect(screen.getByTitle("cancel-ref.png")).toBeTruthy();
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:cancel-test-1");
+    fireEvent.click(screen.getByRole("button", { name: "移除参考图" }));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:cancel-test-1");
+
+    // 再次提交成功的单次图生图，点顶栏「结果对比」自动进入「原图对比」
+    mockFetchByRoute({
+      editResponse: Promise.resolve(
+        jsonResponse({
+          image: { url: "https://cdn.example.com/single-edit.png", output_format: "png" },
+          meta: { daily_usage: { generation_count: 1, limit: null, limited: false } }
+        })
+      )
+    });
+    fireEvent.change(screen.getByLabelText("参考图文件"), {
+      target: { files: [new File(["single"], "single-ref.png", { type: "image/png" })] }
+    });
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "单次图生图测试" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成图片" }));
+    await screen.findByRole("img", { name: "AI 生成图片" });
+
+    fireEvent.click(screen.getByRole("tab", { name: /结果对比/ }));
+    const compareRegion = await screen.findByRole("region", { name: "结果对比工作台" });
+    expect(within(compareRegion).getByRole("tab", { name: /原图对比/ }).getAttribute("aria-selected")).toBe("true");
+    expect(
+      within(compareRegion)
+        .getByRole("img", { name: "上传原图 · single-ref.png" })
+        .getAttribute("src")
+    ).toBe("blob:cancel-test-2");
+  });
 });
 
 type MockFetchOptions = {
@@ -1035,12 +1509,14 @@ type MockFetchOptions = {
   usageResponse?: unknown;
   generationResponse?: Promise<Response>;
   editResponse?: Promise<Response>;
+  editResponses?: Response[];
   recipeResponse?: Promise<Response>;
 };
 
 function mockFetchByRoute(options: MockFetchOptions = {}) {
   const fetchMock = vi.mocked(fetch);
   let libraryCalls = 0;
+  let editCalls = 0;
   const initialLibrary = options.initialLibrary ?? createTemplateLibraryResponse();
   const afterSaveLibrary = options.afterSaveLibrary ?? initialLibrary;
 
@@ -1076,6 +1552,12 @@ function mockFetchByRoute(options: MockFetchOptions = {}) {
     }
 
     if (url === "/api/images/edits") {
+      if (options.editResponses && options.editResponses.length > 0) {
+        const nextResponse =
+          options.editResponses[Math.min(editCalls, options.editResponses.length - 1)];
+        editCalls += 1;
+        return Promise.resolve(nextResponse);
+      }
       return (
         options.editResponse ??
         Promise.resolve(

@@ -11,7 +11,7 @@ const DOWNLOAD_LIFETIME_SECONDS = 48 * 60 * 60;
 // SDK transport timeout also bounds requests still settling after our overall deadline.
 qiniu.conf.RPC_TIMEOUT = UPLOAD_TIMEOUT_MS;
 
-type CloudImage = {
+export type CloudImage = {
   url: string;
   download_url: string;
   output_format: string;
@@ -25,7 +25,7 @@ export async function uploadTemporaryImage(
 ): Promise<CloudImage | null> {
   const accessKey = process.env.QINIU_ACCESS_KEY?.trim();
   const secretKey = process.env.QINIU_SECRET_KEY?.trim();
-  if (!accessKey || !secretKey) {
+  if (!accessKey || !secretKey || !result.b64Json) {
     return null;
   }
 
@@ -64,16 +64,7 @@ export async function uploadTemporaryImage(
       throw new Error("qiniu_upload_failed");
     }
 
-    const manager = new qiniu.rs.BucketManager(mac, config);
-    const expiresAt = Math.floor(Date.now() / 1000) + DOWNLOAD_LIFETIME_SECONDS;
-    return {
-      url: manager.privateDownloadUrl(CDN_ORIGIN, key, expiresAt),
-      // Sign the attachment parameter too. Cross-origin <a download> alone is ignored by browsers.
-      download_url: manager.privateDownloadUrl(
-        CDN_ORIGIN, `${key}?attname=focal-preview.${extension}`, expiresAt
-      ),
-      output_format: format
-    };
+    return signCloudImage(mac, key, format);
   } catch (error) {
     // Never log SDK errors: they may contain credentials, signed URLs or request bodies.
     console.warn("[image-service] CDN upload fallback", {
@@ -96,4 +87,33 @@ function detectImageFormat(bytes: Buffer): "png" | "jpeg" | "webp" | "gif" | nul
   }
   if (["GIF87a", "GIF89a"].includes(bytes.toString("ascii", 0, 6))) return "gif";
   return null;
+}
+
+function signCloudImage(mac: qiniu.auth.digest.Mac, key: string, format: string): CloudImage {
+  const extension = format === "jpeg" ? "jpg" : format;
+  const manager = new qiniu.rs.BucketManager(mac, new qiniu.conf.Config());
+  const expiresAt = Math.floor(Date.now() / 1000) + DOWNLOAD_LIFETIME_SECONDS;
+  return {
+    url: manager.privateDownloadUrl(CDN_ORIGIN, key, expiresAt),
+    // Sign the attachment parameter too. Cross-origin <a download> alone is ignored by browsers.
+    download_url: manager.privateDownloadUrl(
+      CDN_ORIGIN, `${key}?attname=focal-preview.${extension}`, expiresAt
+    ),
+    output_format: format
+  };
+}
+
+export function createRemoteImageGrant() {
+  const key = `focal/${new Date().toISOString().slice(0, 10)}/${randomUUID()}`;
+  const access = process.env.QINIU_ACCESS_KEY?.trim();
+  const secret = process.env.QINIU_SECRET_KEY?.trim();
+  const mac = access && secret ? new qiniu.auth.digest.Mac(access, secret) : null;
+  const token = mac ? new qiniu.rs.PutPolicy({
+    scope: `${BUCKET}:${key}`, expires: 600, insertOnly: 1, fsizeLimit: 32 * 1024 * 1024,
+    mimeLimit: "image/png;image/jpeg;image/webp;image/gif", detectMime: 1
+  }).uploadToken(mac) : "";
+  return { key, token, sign(format: string) {
+    if (!mac) throw new Error("provider_response_invalid");
+    return signCloudImage(mac, key, format);
+  } };
 }

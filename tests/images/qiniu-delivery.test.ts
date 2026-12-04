@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { Readable } from "node:stream";
 import qiniu from "qiniu";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { uploadTemporaryImage } from "@/lib/images/qiniu";
+import { createRemoteImageGrant, uploadTemporaryImage } from "@/lib/images/qiniu";
 
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=";
 const context = { requestId: "img_test", providerId: "test-provider" };
@@ -133,4 +133,16 @@ describe("七牛图片交付", () => {
     expect(console.warn).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
   });
+});
+
+it("海外上传凭证只允许新增本次随机对象并限制大小、格式与时效", () => {
+  const grant = createRemoteImageGrant();
+  const policy = JSON.parse(Buffer.from(grant.token.split(":")[2], "base64url").toString());
+  expect(policy.scope).toBe(`lihao66:${grant.key}`);
+  expect(policy.insertOnly).toBe(1);
+  expect(policy.fsizeLimit).toBe(32 * 1024 * 1024);
+  expect(policy.mimeLimit).toContain("image/png");
+  expect(Math.abs(policy.deadline - Date.now() / 1000 - 600)).toBeLessThan(2);
+  expect(createRemoteImageGrant().key).not.toBe(grant.key);
+  expect(new URL(grant.sign("jpeg").download_url).searchParams.get("attname")).toBe("focal-preview.jpg");
 });

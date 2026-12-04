@@ -8,6 +8,10 @@ services:
         NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
         NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
     container_name: image-service
+    depends_on:
+      hao-img-socket:
+        condition: service_started
+        required: false
     restart: unless-stopped
     ports:
       - "3010:3010"
@@ -21,9 +25,27 @@ services:
       IMAGE_SERVICE_SQLITE_PATH: /data/sqlite/image-service.sqlite
     volumes:
       - /Users/hao/Desktop/lihao-data/image-service:/data
+      - hao-img-socket:/run/hao-img:ro
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3010/health').then((r)=>process.exit(r.ok ? 0 : 1)).catch(()=>process.exit(1))\""]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 30s
+
+  hao-img-socket:
+    profiles: [hao-img-relay]
+    image: public.ecr.aws/docker/library/node@sha256:24dc26ef1e3c3690f27ebc4136c9c186c3133b25563ae4d7f0692e4d1fe5db0e
+    restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, FOWNER, DAC_OVERRIDE]
+    command: [node, /bridge.mjs, client, /certs, /run/hao-img/relay.sock]
+    volumes:
+      - ${HOME}/.local/state/focal-hao-img-docker/bridge.mjs:/bridge.mjs:ro
+      - ${HOME}/.local/state/focal-hao-img-docker/client:/certs:ro
+      - hao-img-socket:/run/hao-img
+
+volumes:
+  hao-img-socket:

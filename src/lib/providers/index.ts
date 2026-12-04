@@ -1,3 +1,5 @@
+import { createHaoImgRelayAdapter } from "./hao-img-relay";
+import type { CloudImage } from "@/lib/images/qiniu";
 import type { ProviderConfig } from "@/lib/config";
 import {
   readDiagnosticString,
@@ -8,12 +10,12 @@ import {
 
 export type { ProviderConfig } from "@/lib/config";
 
-export type ProviderImageResult = {
-  b64Json: string;
-  mimeType?: string;
-  outputFormat?: string;
-  raw: unknown;
-};
+type InlineImage = { b64Json: string; mimeType?: string; outputFormat?: string };
+
+export type ProviderImageResult = { raw: unknown } & (
+  | (InlineImage & { delivery?: "remote-inline"; cloudImage?: never })
+  | { delivery: "remote-qiniu"; cloudImage: CloudImage; outputFormat: string; b64Json?: never }
+);
 
 export type GenerateImageRequest = {
   model: string;
@@ -300,6 +302,9 @@ export function createImagesAdapterForProvider(
   provider: ProviderConfig,
   options: OpenAICompatibleImagesAdapterOptions = {}
 ): ImagesProviderAdapter {
+  if (provider.id === "hao_img" && provider.type === "openai-compatible-images" && process.env.HAO_IMG_RELAY_SOCKET) {
+    return createHaoImgRelayAdapter(process.env.HAO_IMG_RELAY_SOCKET);
+  }
   if (provider.type === "gemini-generate-content") {
     return createGeminiGenerateContentAdapter(options);
   }
@@ -445,7 +450,7 @@ async function buildMiniMaxImageGenerationBody(
 async function normalizeMiniMaxImageResult(
   apiResponse: MiniMaxImageGenerationResponse,
   context: ProviderDiagnosticContext & { fetchClient: typeof fetch }
-): Promise<Omit<ProviderImageResult, "raw">> {
+): Promise<InlineImage> {
   const statusCode = apiResponse.base_resp?.status_code;
 
   if (statusCode !== 0) {
@@ -518,7 +523,7 @@ async function requireOpenAICompatibleImageResult(
   apiResponse: ImagesApiResponse,
   index: number,
   context: ProviderDiagnosticContext & { fetchClient: typeof fetch }
-): Promise<Omit<ProviderImageResult, "raw">> {
+): Promise<InlineImage> {
   const image = await readOpenAICompatibleImageResult(
     apiResponse,
     index,
@@ -537,7 +542,7 @@ async function readOpenAICompatibleImageResult(
   apiResponse: ImagesApiResponse,
   index: number,
   fetchClient: typeof fetch
-): Promise<Omit<ProviderImageResult, "raw"> | undefined> {
+): Promise<InlineImage | undefined> {
   const b64Json = extractB64Json(apiResponse, index);
 
   if (b64Json) {
@@ -604,7 +609,7 @@ function extractMiniMaxImageUrl(
 async function fetchImageUrlAsBase64(
   imageUrl: string,
   fetchClient: typeof fetch
-): Promise<Omit<ProviderImageResult, "raw">> {
+): Promise<InlineImage> {
   const response = await fetchClient(imageUrl);
 
   if (!response.ok) {
