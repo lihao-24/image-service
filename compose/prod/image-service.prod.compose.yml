@@ -9,7 +9,7 @@ services:
         NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
     container_name: image-service
     depends_on:
-      hao-img-socket:
+      hao-img-ssh:
         condition: service_started
         required: false
     restart: unless-stopped
@@ -33,19 +33,36 @@ services:
       retries: 3
       start_period: 30s
 
-  hao-img-socket:
+  hao-img-ssh:
     profiles: [hao-img-relay]
-    image: public.ecr.aws/docker/library/node@sha256:24dc26ef1e3c3690f27ebc4136c9c186c3133b25563ae4d7f0692e4d1fe5db0e
+    build:
+      context: ../../ops/hao-img
+      dockerfile: ssh.Dockerfile
+    container_name: ${HAO_IMG_SSH_CONTAINER_NAME:-hao-img-ssh}
     restart: unless-stopped
     read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=16m,noexec,nosuid,nodev
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     cap_add: [CHOWN, SETUID, SETGID, FOWNER, DAC_OVERRIDE]
-    command: [node, /bridge.mjs, client, /certs, /run/hao-img/relay.sock]
+    pids_limit: 32
+    mem_limit: 128m
+    environment:
+      HAO_IMG_SSH_HOST: ${HAO_IMG_SSH_HOST:-}
+      HAO_IMG_SSH_PORT: ${HAO_IMG_SSH_PORT:-22}
+      HAO_IMG_SSH_USER: ${HAO_IMG_SSH_USER:-ops}
+      HAO_IMG_REMOTE_SOCKET: ${HAO_IMG_REMOTE_SOCKET:-/opt/gpt-stack/focal-relay/socket/relay.sock}
+      HAO_IMG_LOCAL_SOCKET: /run/hao-img/relay.sock
     volumes:
-      - ${HOME}/.local/state/focal-hao-img-docker/bridge.mjs:/bridge.mjs:ro
-      - ${HOME}/.local/state/focal-hao-img-docker/client:/certs:ro
+      - ${HAO_IMG_SSH_STATE_DIR:-${HOME}/.local/state/focal-hao-img-ssh}:/ssh-keys:ro
       - hao-img-socket:/run/hao-img
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/ssh-healthcheck.sh"]
+      interval: 15s
+      timeout: 8s
+      retries: 3
+      start_period: 20s
 
 volumes:
   hao-img-socket:

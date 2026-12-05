@@ -7,7 +7,10 @@
     "build": "next build",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "ops:status": "ops/hao-img/manage.sh status",
+    "ops:deploy": "ops/hao-img/manage.sh deploy",
+    "ops:rollback": "ops/hao-img/manage.sh rollback"
   },
   "dependencies": {
     "@supabase/ssr": "^0.10.3",

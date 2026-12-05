@@ -345,66 +345,72 @@ sqlite3 /Users/hao/Desktop/lihao-data/image-service/sqlite/image-service.sqlite 
 
 ### 3010 工作台与荷兰直传运维
 
-Mac 的 3010 是线上入口。容器内的应用用户（UID 1001）通过只读挂载的专用卷连接 `/run/hao-img/relay.sock`。同卷的 `hao-img-socket` 辅助容器通过 Docker Desktop 的 `host.docker.internal:3412` 连接 Mac 回环监听的 mTLS 转接，再经 LaunchAgent 维护的 SSH Unix socket 进入荷兰 `chunkserve`。远端 `focal-hao-img` 与 Magpie 共用 `cc-egress` 的网络命名空间及 WireGuard 出口。
+Mac 的 3010 是线上入口。启用 `hao-img-relay` profile 后，`compose/prod/image-service.prod.compose.yml` 通过单个受限 SSH sidecar 容器（`hao-img-ssh`，基于固定 digest 的 Alpine 镜像构建，只读根文件系统、drop 全部 capabilities 并在拷贝密钥后立刻通过 `su-exec` 降权到 UID/GID 1001）直接以 SSH stream-local forwarding 连接荷兰 `chunkserve` 的 `/opt/gpt-stack/focal-relay/socket/relay.sock`，并在共享命名卷 `hao-img-socket` 内以 `0700` 目录和 `0600`（`1001:1001`）socket 暴露 `/run/hao-img/relay.sock` 给只读挂载该卷的 `image-service`（UID 1001）。远端 `focal-hao-img` 与 Magpie 共用 `cc-egress` 的网络命名空间及 WireGuard 出口。未启用 `hao-img-relay` profile 时，`image-service` 仍可独立启动。
 
-生产私有 `.env.production` 中设置 `HAO_IMG_RELAY_SOCKET=/run/hao-img/relay.sock`、`COMPOSE_PROFILES=hao-img-relay` 及七牛密钥。SSH 使用 Mac 上既有的 `chunkserve` 配置和密钥。两个 plist 在 `~/Library/LaunchAgents/`。转接脚本来自 `ops/hao-img/docker-bridge.mjs`，安装在 `~/.local/state/focal-hao-img-docker/bridge.mjs`，同目录的 `server/`、`client/` 分别保存证书、私钥和 `ca.crt`。服务端证书 SAN 为 `focal-relay.local`，用途为 serverAuth，客户端用途为 clientAuth。
+旧版 Mac 宿主机双 LaunchAgent（`top.lihao66.focal-hao-img-tunnel.plist`、`top.lihao66.focal-hao-img-docker.plist`）、`127.0.0.1:3412` mTLS 桥和 `hao-img-socket` 容器均已退休移除，巡检脚本会自动核对它们不再残留。
 
-**免生图巡检**（在 Mac 主仓库执行）
+**专用 SSH 密钥初始化与安全边界**
 
-~~~bash
-compose_file=compose/prod/image-service.prod.compose.yml
-docker compose --env-file .env.production -f "$compose_file" ps image-service hao-img-socket
-curl -fsS --max-time 8 http://127.0.0.1:3010/health
-curl -fsS --max-time 15 https://image.lihao66.top/health
-for job in top.lihao66.focal-hao-img-tunnel top.lihao66.focal-hao-img-docker; do
-  launchctl print "gui/$(id -u)/$job" | grep -E 'state =|pid ='
-done
-curl -fsS --max-time 8 --unix-socket "$HOME/.local/state/focal-hao-img/relay.sock" http://localhost/health
-docker exec --user 1001 image-service node -e 'require("node:http").get({socketPath:process.env.HAO_IMG_RELAY_SOCKET,path:"/health",signal:AbortSignal.timeout(8000)},async r=>{let b="";for await(const c of r)b+=c;console.log(r.statusCode,b);process.exitCode=Number(r.statusCode!==200 || JSON.parse(b).service!=="focal-hao-img")})'
-ssh chunkserve 'sudo -n docker inspect focal-hao-img magpie cc-egress --format "{{.Name}} {{.State.Status}} {{.Id}} {{.HostConfig.NetworkMode}}"; sudo -n docker exec cc-egress ip -brief link show wg0'
-~~~
-
-两个应用健康接口应返回 `status=ok` 和 `hao_img_delivery=remote-enabled`。容器内 socket 请求返回 HTTP 200、服务名 `focal-hao-img` 才能确认转接与隧道连通。远端两个业务容器的 network mode 应指向当前 `cc-egress` 容器 ID。
-
-**计划维护时启停**。正常恢复按远端 relay、Mac 隧道、Mac 桥、辅助容器、应用的顺序。在同一个 shell 运行以下命令。需要停止整条专用链路时按第二段执行，届时工作台会离线。
+1. 在项目外私有目录 `~/.local/state/focal-hao-img-ssh/`（权限 `0700`，绝不提交到 Git）生成专用 Ed25519 密钥并固定远端主机指纹（`StrictHostKeyChecking=yes`）：
 
 ~~~bash
-compose_file=compose/prod/image-service.prod.compose.yml
-gui="gui/$(id -u)"
-ssh chunkserve 'cd /opt/gpt-stack/focal-relay && sudo -n docker compose up -d --no-deps relay'
-for job in top.lihao66.focal-hao-img-tunnel top.lihao66.focal-hao-img-docker; do
-  launchctl print "$gui/$job" >/dev/null 2>&1 || launchctl bootstrap "$gui" "$HOME/Library/LaunchAgents/$job.plist"
-  launchctl kickstart "$gui/$job"
-done
-docker compose --env-file .env.production -f "$compose_file" up -d --no-build hao-img-socket image-service
+mkdir -p "$HOME/.local/state/focal-hao-img-ssh"
+chmod 0700 "$HOME/.local/state/focal-hao-img-ssh"
+ssh-keygen -t ed25519 -N "" -C "focal-hao-img-ssh" -f "$HOME/.local/state/focal-hao-img-ssh/id_ed25519"
+chmod 0600 "$HOME/.local/state/focal-hao-img-ssh/id_ed25519"
+# 从已认证会话获取远端主机公钥并写入固定 known_hosts（替换为真实主机 IP）
+printf '%s %s\n' "<VPS_IP>" "$(ssh chunkserve 'awk "{print \$1 \" \" \$2}" /etc/ssh/ssh_host_rsa_key.pub')" \
+  > "$HOME/.local/state/focal-hao-img-ssh/known_hosts"
+chmod 0644 "$HOME/.local/state/focal-hao-img-ssh/known_hosts"
 ~~~
+
+2. 在 `chunkserve` 的 `ops` 用户 `~/.ssh/authorized_keys` 仅追加一条受限公钥记录（不动既有管理密钥与 `sshd_config`）：
+
+~~~text
+restrict,port-forwarding,permitlisten="127.0.0.1:1",command="/usr/sbin/nologin" ssh-ed25519 <PUBKEY> focal-hao-img-ssh
+~~~
+
+3. 在私有 `.env.production` 中配置 `COMPOSE_PROFILES=hao-img-relay`、`HAO_IMG_RELAY_SOCKET=/run/hao-img/relay.sock`、`HAO_IMG_SSH_HOST=<VPS_IP>`（以及可选的 `HAO_IMG_SSH_USER=ops`、`HAO_IMG_SSH_PORT=22`、`HAO_IMG_REMOTE_SOCKET=/opt/gpt-stack/focal-relay/socket/relay.sock`）和七牛密钥。
+
+> **OpenSSH 9.2 安全边界说明**：`chunkserve` 运行 `OpenSSH_9.2p1`（Debian 12）。上述 `authorized_keys` 选项已阻断交互式 shell、远端命令执行（`command="/usr/sbin/nologin"`）、PTY 分配、Agent/X11 转发、`~/.ssh/rc`（`restrict`）以及远端端口转发 `-R`（`permitlisten="127.0.0.1:1"`）。但 OpenSSH 9.2 中 `direct-streamlocal@openssh.com`（Unix socket 转发）必须开启 `port-forwarding`，且只要对单条密钥设置任何 `permitopen` 规则，`channel_connect_to_path()` 就会拒绝全部 stream-local 转发（`authorized_keys` 也不接受 Unix socket 路径作为 `permitopen` 目标）。为不修改 `sshd_config`、不影响 `ops` 既有管理密钥的正常能力，当前仅在 `authorized_keys` 层实施上述最严格限制，并将该专用私钥严格隔离在宿主机 `0600` 私有目录与只读最小权限的 `hao-img-ssh` 容器内；荷兰 VPS 保持 UFW 仅开放 `22/tcp`。
+
+**统一运维脚本（检查 / 发布 / 回滚）**
+
+仓库提供统一脚本 `ops/hao-img/manage.sh`（也可通过 `pnpm ops:status`、`pnpm ops:deploy`、`pnpm ops:rollback` 调用）：
 
 ~~~bash
-docker compose --env-file .env.production -f "$compose_file" stop image-service hao-img-socket
-launchctl bootout "$gui/top.lihao66.focal-hao-img-docker"
-launchctl bootout "$gui/top.lihao66.focal-hao-img-tunnel"
-ssh chunkserve 'cd /opt/gpt-stack/focal-relay && sudo -n docker compose stop relay'
+# 一站式免生图巡检（任意必需项失败返回非零退出码）：
+# 1) 本机 image-service 与 hao-img-ssh 状态和真实 healthcheck
+# 2) 本机 127.0.0.1:3010/health 与公网 https://image.lihao66.top/health
+# 3) image-service 容器内 UID 1001 访问 /run/hao-img/relay.sock 的 GET /health 及目录/socket 权限
+# 4) 荷兰 chunkserve 上 focal-hao-img / magpie / cc-egress 状态、网络命名空间一致性、wg0 与 relay.py/compose.yaml SHA-256 校验
+# 5) 确认旧版 LaunchAgent、127.0.0.1:3412 监听与 prod-hao-img-socket-1 已清理
+ops/hao-img/manage.sh status
+
+# 构建并更新本机生产 Compose（自动按 .env.production 判断是否启用 hao-img-relay），结束后自动跑 status：
+ops/hao-img/manage.sh deploy
+# 如需仅重启不重建：
+ops/hao-img/manage.sh deploy --no-build
+# 如需显式同步 ops/hao-img/{relay.py,compose.yaml} 到荷兰 VPS 并重建远端 relay：
+ops/hao-img/manage.sh deploy --sync-relay
+
+# 列出 ~/.local/state/focal-releases/ 下可用快照，或执行指定快照回滚并自动复核 status：
+ops/hao-img/manage.sh rollback
+ops/hao-img/manage.sh rollback <snapshot-name>
 ~~~
 
-Magpie、`cc-egress`、数据库及同一 Compose 项目的 `diagram-service` 还有其他调用方。操作范围限于上述服务。若远端出口容器重建，先确认 Magpie 已连到新命名空间，再在远端 relay 目录执行 `sudo -n docker compose up -d --no-deps --force-recreate relay`。本地开发预览可按需用 `pnpm dev --hostname 127.0.0.1 --port 3411` 启动，用该终端 Ctrl-C 停止；如需复用直传，在私有 `.env.development.local` 中把 socket 设置为宿主机转发 socket 的绝对路径。关闭预览时保留上述生产依赖。
+**计划维护与本地开发预览（3411）**
 
-**2026-12-05 已验收快照与回滚**。Mac 私有目录 `~/.local/state/focal-releases/20261205-014057/` 包含发布源码、SHA-256 清单、切换前的配置和回滚脚本。保留该目录和两个镜像标签。此版镜像为 `image-service:workbench-20261205-014057`（`7170f4a11afe`），之前的镜像为 `image-service:rollback-20261205-014057`（`1d491991cd36`）。
+Magpie、`cc-egress`、数据库及同一 Compose 项目的 `diagram-service` 还有其他调用方；`manage.sh deploy` 显式只操作 `hao-img-ssh` 与 `image-service` 且不使用 `--remove-orphans`，不会影响同机其他服务。若荷兰 `cc-egress` 重建，先确认 Magpie 已连到新命名空间，再在远端 `/opt/gpt-stack/focal-relay` 执行 `sudo -n docker compose up -d --no-deps --force-recreate relay`。
+
+本地开发预览按需运行 `pnpm dev --hostname 127.0.0.1 --port 3411`，在当前终端 Ctrl-C 停止，与线上生产容器完全独立。如需在本地开发预览中临时复用荷兰直传，可在终端按需拉起临时 SSH 转发并在私有 `.env.development.local` 中将 `HAO_IMG_RELAY_SOCKET` 指向该临时 socket：
 
 ~~~bash
-release="$HOME/.local/state/focal-releases/20261205-014057"
-(cd "$release/source" && shasum -a 256 --check "$release/source.sha256")
-python3 "$release/verify-live.py"
+ssh -NT -o ExitOnForwardFailure=yes -o StreamLocalBindUnlink=yes -o StreamLocalBindMask=0177 \
+  -L /tmp/focal-dev-relay.sock:/opt/gpt-stack/focal-relay/socket/relay.sock chunkserve
 ~~~
 
-专用巡检比对运行镜像、本机与公网健康响应、登录跳转、含原图对比的公网 JS 与容器文件摘要、UID 1001 的 relay 访问，以及切换当时的其他容器 ID。未来其他服务正常重建后，最后一项需结合当前容器清单判读。
-
-紧急回到切换前版本时，以下脚本将用快照覆盖本机 `.env.production` 和生产 Compose 文件，把旧镜像标记为 `prod-image-service:latest`，只重建 `image-service`。先保全切换之后的私有配置改动。旧版健康响应可没有 `hao_img_delivery` 字段。
-
-~~~bash
-release="$HOME/.local/state/focal-releases/20261205-014057"
-"$release/rollback.sh"
-curl -fsS --max-time 15 https://image.lihao66.top/health
-~~~
+**发布快照与回滚**。Mac 私有目录 `~/.local/state/focal-releases/` 保存各次生产切换前的完整备份与可执行 `rollback.sh`（包含 `20261205-014057` 及后续切换快照）。使用 `ops/hao-img/manage.sh rollback` 可列出全部快照，或执行 `ops/hao-img/manage.sh rollback <snapshot-name>` 一键回滚并复核健康状态。
 
 ## 后续更新
 
@@ -416,12 +422,8 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm build
-docker compose --env-file .env.production -f compose/prod/image-service.prod.compose.yml up -d --build
-docker compose --env-file .env.production -f compose/prod/image-service.prod.compose.yml ps
-curl -fsS http://127.0.0.1:3010/health
+ops/hao-img/manage.sh deploy
 ```
-
-本次验收版本的镜像回滚使用上面的私有快照脚本。
 
 ## 模块边界
 

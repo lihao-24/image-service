@@ -36,6 +36,7 @@
 - `src/lib/recipes/`：Prompt 配方校验和按用户隔离的 CRUD helper。
 - `src/lib/prompt-templates/`：内置模板、分类、模板渲染和模板索引。
 - `src/lib/diagnostics/`：结构化图片生成失败诊断日志。
+- `ops/hao-img/`：荷兰直传 relay 脚本/Compose、受限 SSH sidecar 构建与统一运维脚本（`manage.sh`）。
 - `tests/`：按功能域拆分的 Vitest 测试。
 
 ## 架构边界
@@ -48,7 +49,7 @@
 - 数据读写优先走 `src/lib/db/`、`src/lib/recipes/`、`src/lib/usage/` 的既有 helper，不在 UI 或 route 中散落 SQL。
 - 默认生成图片只作为 base64 临时响应返回；同时配置 QINIU_ACCESS_KEY / QINIU_SECRET_KEY 后，通过服务端七牛 helper 上传既有私有桶，成功只返回 CDN URL，失败或超时回退 base64。图片本体和签名 URL 不写入 SQLite、服务器磁盘、应用日志或 localStorage。
 - 七牛密钥与 SDK 仅限服务端路由链路，不得导入客户端组件；不修改 provider 抽象或将 CDN 配置暴露到公开配置接口。
-- `hao_img` 可通过 `HAO_IMG_RELAY_SOCKET` 将生成与私有桶上传交给荷兰 relay。Mac 签发单对象上传授权并校验回执，上传失败只交付本次图片字节，不二次上传或重试生成。生产桥、SSH socket 与 3411 开发预览的启停相互独立。
+- `hao_img` 可通过 `HAO_IMG_RELAY_SOCKET` 将生成与私有桶上传交给荷兰 relay。Mac 签发单对象上传授权并校验回执，上传失败只交付本次图片字节，不二次上传或重试生成。生产通过 Compose `hao-img-relay` profile 下的受限 SSH sidecar（`hao-img-ssh`）直连荷兰 relay socket，无需宿主机 LaunchAgent 或 mTLS 桥；生产容器与 3411 开发预览的启停相互独立。
 - 上传参考图的临时预览绑定到相应图生图结果，供当前会话原图对比使用，不持久化文件。
 - Prompt 模板渲染优先走 `src/lib/prompt-templates/render.ts`，不要在组件或 route 中重复拼接模板逻辑。
 - `src/app/image-workbench.tsx` 是工作台主状态和流程编排文件；工作台 UI 改动优先复用 `src/app/workbench/` 下的拆分组件、类型和 helper，避免把新状态和业务逻辑继续堆进单个文件。
